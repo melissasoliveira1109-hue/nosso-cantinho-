@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#21172f">
+<title>Nosso Cantinho 💗</title>
+<style>
+:root{color-scheme:dark;--bg:#171321;--panel:#241d32;--pink:#ff78ad;--muted:#bdb2c9;--line:#40344f}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#fff;background:radial-gradient(circle at 50% 0,#483052 0,#21192e 42%,#14111d 100%);display:grid;place-items:center;padding:18px}
+main{width:min(100%,760px);background:#211b2cdd;border:1px solid var(--line);border-radius:28px;padding:24px;box-shadow:0 24px 80px #0008}
+.logo{text-align:center;font-size:42px}.eyebrow{text-align:center;color:var(--pink);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+h1{text-align:center;margin:8px 0 6px;font-size:30px}.sub{text-align:center;color:var(--muted);margin:0 0 24px;line-height:1.5}
+label{display:block;font-size:13px;color:#e8ddec;margin:16px 0 7px}
+input{width:100%;padding:14px 15px;border-radius:13px;border:1px solid var(--line);background:#171321;color:white;font:inherit;outline:none}
+input:focus{border-color:var(--pink)}
+button{border:0;border-radius:14px;padding:14px 18px;font:700 15px system-ui,sans-serif;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}
+.primary{width:100%;background:linear-gradient(135deg,#ff83b6,#d94e91);color:#241322;margin-top:18px}
+.secondary{background:#382b46;color:#fff}.danger{background:#54283e;color:#ffdce9}
+.status{margin-top:18px;border:1px solid var(--line);background:#171321;border-radius:15px;padding:13px;color:var(--muted);font-size:13px;display:flex;gap:10px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:#a69aad;flex:none}.dot.live{background:#6ee7a8;box-shadow:0 0 12px #6ee7a8}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.actions button{flex:1}
+.hidden{display:none!important}.note{font-size:12px;color:var(--muted);line-height:1.5;margin:18px 2px 0}
+.heart{color:var(--pink)}#roomPanel{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.roomtitle{text-align:center;font-weight:700}.roomcode{text-align:center;font-size:22px;letter-spacing:.08em;color:#ffacd0;margin:8px}
+.video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:18px}
+.video-card{position:relative;min-height:180px;aspect-ratio:16/10;background:#100d17;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.video-card video{width:100%;height:100%;object-fit:cover;display:block}
+.video-label{position:absolute;left:10px;bottom:10px;background:#100d17c9;padding:6px 10px;border-radius:9px;font-size:12px}
+.placeholder{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+@media(max-width:480px){main{padding:18px}.video-grid{grid-template-columns:1fr}.video-card{min-height:220px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">💗</div>
+  <div class="eyebrow">um lugar só de vocês</div>
+  <h1>Nosso Cantinho</h1>
+  <p class="sub">Uma sala de vídeo para vocês conversarem e se verem, mesmo quando a conexão oscilar.</p>
+
+  <section id="entry">
+    <label for="name">Seu apelido</label>
+    <input id="name" maxlength="30" placeholder="Como quer aparecer?" autocomplete="nickname">
+    <label for="room">Código da sala</label>
+    <input id="room" maxlength="40" value="nosso-cantinho" placeholder="Ex.: nosso-cantinho">
+    <button class="primary" id="join">Entrar na sala 💞</button>
+  </section>
+
+  <section id="roomPanel" class="hidden">
+    <div class="roomtitle">Sala de vocês</div>
+    <div class="roomcode" id="roomLabel"></div>
+    <div class="status"><span class="dot" id="dot"></span><span id="status">Preparando conexão…</span></div>
+    <div class="video-grid" id="videoGrid">
+      <div class="video-card" id="localCard"><div class="placeholder" id="localPlaceholder">Sua câmera aparecerá aqui</div><span class="video-label">Você</span></div>
+      <div class="video-card" id="remoteCard"><div class="placeholder" id="remotePlaceholder">Aguardando seu amor entrar…</div><span class="video-label">Seu amor</span></div>
+    </div>
+    <div class="actions">
+      <button class="secondary" id="mute">Silenciar microfone</button>
+      <button class="secondary" id="camera">Desligar câmera</button>
+      <button class="danger" id="leave">Sair da sala</button>
+    </div>
+  </section>
+  <p class="note"><span class="heart">♥</span> Se sua internet cair, o site tentará reconectar. Se precisar abrir novamente, entre com o mesmo código. Quem continuar conectado não precisa aceitar uma nova chamada.</p>
+  <p class="note">Privacidade: use um código difícil de adivinhar e compartilhe apenas com seu namorado. O navegador pedirá permissão para câmera e microfone.</p>
+</main>
+<script type="module">
+import { Room, RoomEvent, Track } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.esm.mjs";
+
+const $ = id => document.getElementById(id);
+let room = null, muted = false, cameraOff = false, reconnectTimer = null;
+let currentRoom = "", currentName = "", manualLeave = false, connecting = false;
+
+function showStatus(message, live=false) {
+  $("status").textContent = message;
+  $("dot").classList.toggle("live", live);
+}
+function clearVideo(cardId, placeholderId, message) {
+  const card = $(cardId);
+  card.querySelectorAll("video,audio").forEach(el => el.remove());
+  $(placeholderId).textContent = message;
+  $(placeholderId).classList.remove("hidden");
+}
+function attachVideo(track, cardId, placeholderId) {
+  const card = $(cardId);
+  const placeholder = $(placeholderId);
+  card.querySelectorAll("video").forEach(el => el.remove());
+  const element = track.attach();
+  element.autoplay = true;
+  element.playsInline = true;
+  element.muted = cardId === "localCard";
+  card.insertBefore(element, card.querySelector(".video-label"));
+  placeholder.classList.add("hidden");
+}
+function attachExistingRemoteTracks() {
+  if (!room) return;
+  for (const participant of room.remoteParticipants.values()) {
+    for (const publication of participant.trackPublications.values()) {
+      if (publication.track && publication.track.kind === Track.Kind.Video) {
+        attachVideo(publication.track, "remoteCard", "remotePlaceholder");
+      }
+    }
+  }
+}
+async function getToken(roomName, participantName) {
+  const response = await fetch(`/token?room=${encodeURIComponent(roomName)}&name=${encodeURIComponent(participantName)}`);
+  if (!response.ok) throw new Error("Não foi possível preparar a sala. Confira a configuração do servidor.");
+  return response.json();
+}
+async function connect() {
+  if (!currentRoom || connecting || manualLeave) return;
+  connecting = true;
+  showStatus("Conectando à sala…");
+  try {
+    const { token, url } = await getToken(currentRoom, currentName);
+    const newRoom = new Room({ adaptiveStream: true, dynacast: true });
+    room = newRoom;
+
+    newRoom.on(RoomEvent.Connected, () => showStatus("Conectado à sala! 💗", true));
+    newRoom.on(RoomEvent.Disconnected, () => {
+      if (manualLeave || !currentRoom) return;
+      showStatus("Conexão interrompida. Tentando voltar…");
+      clearVideo("localCard", "localPlaceholder", "Reconectando sua câmera…");
+      scheduleReconnect();
+    });
+    newRoom.on(RoomEvent.Reconnecting, () => showStatus("Sua conexão caiu. Voltando para a sala…"));
+    newRoom.on(RoomEvent.Reconnected, () => {
+      showStatus("Você voltou para a sala. 💗", true);
+      attachExistingRemoteTracks();
+    });
+    newRoom.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      if (track.kind === Track.Kind.Video) attachVideo(track, "remoteCard", "remotePlaceholder");
+      if (track.kind === Track.Kind.Audio) track.attach();
+    });
+    newRoom.on(RoomEvent.TrackUnsubscribed, (track) => {
+      track.detach().forEach(el => el.remove());
+      if (track.kind === Track.Kind.Video) clearVideo("remoteCard", "remotePlaceholder", "A câmera do seu amor está desligada.");
+    });
+    newRoom.on(RoomEvent.ParticipantConnected, participant => {
+      showStatus(`${participant.identity} entrou na sala. 💗`, true);
+    });
+    newRoom.on(RoomEvent.ParticipantDisconnected, () => {
+      showStatus("Seu amor desconectou. A sala continua disponível para voltar.", true);
+      clearVideo("remoteCard", "remotePlaceholder", "Aguardando seu amor voltar…");
+    });
+
+    await newRoom.connect(url, token, { autoSubscribe: true });
+    await newRoom.localParticipant.setCameraEnabled(true);
+    await newRoom.localParticipant.setMicrophoneEnabled(true);
+
+    const cameraPublication = [...newRoom.localParticipant.videoTrackPublications.values()][0];
+    if (cameraPublication?.track) attachVideo(cameraPublication.track, "localCard", "localPlaceholder");
+    attachExistingRemoteTracks();
+
+    $("entry").classList.add("hidden");
+    $("roomPanel").classList.remove("hidden");
+    $("roomLabel").textContent = currentRoom;
+    showStatus("Câmera e microfone conectados. Aguardando seu amor…", true);
+  } catch (e) {
+    showStatus(e.message || "Não foi possível conectar.");
+    scheduleReconnect();
+  } finally {
+    connecting = false;
+  }
+}
+function scheduleReconnect() {
+  if (manualLeave || !currentRoom) return;
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    if (currentRoom && !manualLeave) {
+      if (room) { room.removeAllListeners(); room = null; }
+      connect();
+    }
+  }, 4000);
+}
+$("join").addEventListener("click", async () => {
+  currentName = $("name").value.trim() || "Visitante";
+  currentRoom = $("room").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,"-");
+  if (!currentRoom) { showStatus("Digite um código para a sala."); return; }
+  manualLeave = false;
+  $("join").disabled = true;
+  await connect();
+  $("join").disabled = false;
+});
+$("mute").addEventListener("click", async () => {
+  if (!room) return;
+  muted = !muted;
+  await room.localParticipant.setMicrophoneEnabled(!muted);
+  $("mute").textContent = muted ? "Ativar microfone" : "Silenciar microfone";
+});
+$("camera").addEventListener("click", async () => {
+  if (!room) return;
+  cameraOff = !cameraOff;
+  await room.localParticipant.setCameraEnabled(!cameraOff);
+  $("camera").textContent = cameraOff ? "Ativar câmera" : "Desligar câmera";
+  if (cameraOff) clearVideo("localCard", "localPlaceholder", "Sua câmera está desligada.");
+  else {
+    const publication = [...room.localParticipant.videoTrackPublications.values()][0];
+    if (publication?.track) attachVideo(publication.track, "localCard", "localPlaceholder");
+  }
+});
+$("leave").addEventListener("click", async () => {
+  manualLeave = true;
+  currentRoom = "";
+  clearTimeout(reconnectTimer);
+  if (room) await room.disconnect();
+  room = null;
+  $("roomPanel").classList.add("hidden");
+  $("entry").classList.remove("hidden");
+  clearVideo("localCard", "localPlaceholder", "Sua câmera aparecerá aqui");
+  clearVideo("remoteCard", "remotePlaceholder", "Aguardando seu amor entrar…");
+  showStatus("Você saiu da sala.");
+});
+</script>
+</body>
+</html>
