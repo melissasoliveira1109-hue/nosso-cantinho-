@@ -46,6 +46,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <label for="room">Código da sala</label>
     <input id="room" maxlength="40" value="nosso-cantinho" placeholder="Ex.: nosso-cantinho">
     <button class="primary" id="join">Entrar na sala 💞</button>
+    <div class="status hidden" id="entryStatus" role="status" aria-live="polite">Pronto para conectar.</div>
   </section>
 
   <section id="roomPanel" class="hidden">
@@ -75,6 +76,11 @@ let currentRoom = "", currentName = "", manualLeave = false, connecting = false;
 function showStatus(message, live=false) {
   $("status").textContent = message;
   $("dot").classList.toggle("live", live);
+  const entryStatus = $("entryStatus");
+  if (entryStatus && !$("entry").classList.contains("hidden")) {
+    entryStatus.textContent = message;
+    entryStatus.classList.remove("hidden");
+  }
 }
 function clearVideo(cardId, placeholderId, message) {
   const card = $(cardId);
@@ -105,8 +111,14 @@ function attachExistingRemoteTracks() {
 }
 async function getToken(roomName, participantName) {
   const response = await fetch(`/token?room=${encodeURIComponent(roomName)}&name=${encodeURIComponent(participantName)}`);
-  if (!response.ok) throw new Error("Não foi possível preparar a sala. Confira a configuração do servidor.");
-  return response.json();
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || data.message || `Não foi possível preparar a sala (erro HTTP ${response.status}).`);
+  }
+  if (!data.token || !data.url) {
+    throw new Error("O servidor não retornou os dados necessários para entrar na sala.");
+  }
+  return data;
 }
 async function connect() {
   if (!currentRoom || connecting || manualLeave) return;
