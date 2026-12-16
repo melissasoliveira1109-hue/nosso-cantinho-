@@ -137,10 +137,10 @@ function closePeerConnection() {
   clearRemoteVideo();
 }
 
-function createPeerConnection(peerId) {
+function createPeerConnection(peerId, preservePendingCandidates = false) {
   if (peerConnection) peerConnection.close();
   remotePeerId = peerId;
-  pendingCandidates = [];
+  if (!preservePendingCandidates) pendingCandidates = [];
   const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   peerConnection = pc;
 
@@ -215,7 +215,7 @@ async function handleSignalMessage(message) {
 
   if (message.type === "offer") {
     remotePeerId = message.from;
-    const pc = createPeerConnection(message.from);
+    const pc = createPeerConnection(message.from, true);
     await pc.setRemoteDescription(message.description);
     await flushPendingCandidates(pc);
     const answer = await pc.createAnswer();
@@ -250,6 +250,12 @@ async function handleSignalMessage(message) {
   }
 
   if (message.type === "error") {
+    manualLeave = true;
+    if (socket) socket.close();
+    stopLocalMedia();
+    $("roomPanel").classList.add("hidden");
+    $("entry").classList.remove("hidden");
+    $("join").disabled = false;
     setStatus(message.message || "Não foi possível entrar na sala.");
     if (message.message && message.message.includes("duas pessoas")) {
       manualLeave = true;
