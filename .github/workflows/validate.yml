@@ -22,7 +22,7 @@ jobs:
         run: node --check server.js
       - name: Extrair e verificar JavaScript do navegador
         run: |
-          node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; const html = readFileSync("public/index.html", "utf8"); const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]; if (scripts.length !== 1) throw new Error("Esperava exatamente um script no HTML"); writeFileSync("/tmp/client.js", scripts[0][1]);'
+          node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; const html = readFileSync("public/index.html", "utf8"); const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]; if (scripts.length !== 1) throw new Error("Esperava exatamente um script no HTML"); writeFileSync("/tmp/client.js", scripts[0][1]);'
           node --check /tmp/client.js
       - name: Testar inicialização e rota de saúde
         run: |
