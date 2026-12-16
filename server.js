@@ -16,7 +16,7 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, service: "nosso-cantinho", video: "webrtc" });
 });
 
-const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
 const rooms = new Map();
 
 function send(ws, data) {
@@ -109,6 +109,23 @@ wss.on("connection", (ws) => {
         from: ws.id,
         sender: String(message.sender || "Seu amor").trim().slice(0, 30) || "Seu amor",
         text,
+        sentAt: Date.now()
+      };
+      for (const peer of members.values()) {
+        if (peer !== ws) send(peer, payload);
+      }
+      return;
+    }
+
+    if (message.type === "chat-audio") {
+      const members = ws.roomName ? rooms.get(ws.roomName) : null;
+      const audioData = String(message.audioData || "");
+      if (!members || !audioData.startsWith("data:audio/") || audioData.length > 2.9 * 1024 * 1024) return;
+      const payload = {
+        type: "chat-audio",
+        from: ws.id,
+        sender: String(message.sender || "Seu amor").trim().slice(0, 30) || "Seu amor",
+        audioData,
         sentAt: Date.now()
       };
       for (const peer of members.values()) {
