@@ -42,6 +42,15 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .chat-form input{min-width:0;flex:1}
 .chat-form button{background:linear-gradient(135deg,#ff83b6,#d94e91);color:#241322;padding:12px 15px}
 .chat-hint{font-size:11px;color:var(--muted);margin:9px 2px 0}
+.voice-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.voice-controls button{flex:1;min-width:120px}
+.voice-record{background:#382b46;color:#fff}
+.voice-send{background:linear-gradient(135deg,#ff83b6,#d94e91);color:#241322}
+.voice-cancel{background:#54283e;color:#ffdce9}
+.voice-status{font-size:12px;color:#ffacd0;margin:8px 2px 0}
+.voice-preview{width:100%;margin-top:9px}
+.chat-audio{display:block;width:min(260px,100%);height:42px;margin-top:5px}
+
 @media(max-width:480px){main{padding:18px}.video-grid{grid-template-columns:1fr}.video-card{min-height:220px}}
 </style>
 </head>
@@ -83,7 +92,14 @@ button:disabled{opacity:.55;cursor:not-allowed}
         <input id="chatInput" maxlength="1000" placeholder="Escreva uma mensagem..." autocomplete="off" aria-label="Mensagem">
         <button type="submit" id="chatSend">Enviar</button>
       </form>
-      <p class="chat-hint">As mensagens não ficam salvas depois que vocês saem da sala.</p>
+      <div class="voice-controls">
+        <button type="button" class="voice-record" id="recordAudio">🎙️ Gravar áudio</button>
+        <button type="button" class="voice-send hidden" id="sendAudio">Enviar áudio</button>
+        <button type="button" class="voice-cancel hidden" id="cancelAudio">Cancelar</button>
+      </div>
+      <p class="voice-status hidden" id="voiceStatus" role="status" aria-live="polite"></p>
+      <audio class="voice-preview hidden" id="audioPreview" controls></audio>
+      <p class="chat-hint">As mensagens e os áudios não ficam salvos depois que vocês saem da sala.</p>
     </section>
   </section>
   <p class="note"><span class="heart">♥</span> Entre com o mesmo código para se encontrarem. Se a conexão cair, o site tentará restabelecer a sinalização.</p>
@@ -108,6 +124,13 @@ let muted = false;
 let cameraOff = false;
 let reconnectTimer = null;
 let openingSignal = false;
+let mediaRecorder = null;
+let recordedAudioBlob = null;
+let recordingChunks = [];
+let recordingTimer = null;
+let previewObjectUrl = null;
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+const MAX_RECORDING_MS = 60 * 1000;
 
 function setStatus(message, live = false) {
   const status = $("status");
@@ -277,6 +300,11 @@ async function handleSignalMessage(message) {
     return;
   }
 
+  if (message.type === "chat-audio") {
+    appendChatAudio(message.sender || "Seu amor", message.audioData, message.sentAt, false);
+    return;
+  }
+
   if (message.type === "error") {
     manualLeave = true;
     if (socket) socket.close();
@@ -379,6 +407,172 @@ function appendChatMessage(sender, text, sentAt = Date.now(), mine = false) {
   container.scrollTop = container.scrollHeight;
 }
 
+function appendChatAudio(sender, audioData, sentAt = Date.now(), mine = false, localUrl = null) {
+  const container = $("chatMessages");
+  const empty = $("chatEmpty");
+  if (empty) empty.remove();
+
+  const bubble = document.createElement("div");
+  bubble.className = "chat-message" + (mine ? " mine" : "");
+  const senderEl = document.createElement("div");
+  senderEl.className = "chat-sender";
+  senderEl.textContent = mine ? "Você" : sender;
+  const player = document.createElement("audio");
+  player.className = "chat-audio";
+  player.controls = true;
+  player.preload = "none";
+  player.src = localUrl || audioData;
+  const time = document.createElement("div");
+  time.className = "chat-time";
+  time.textContent = new Date(sentAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  bubble.append(senderEl, player, time);
+  container.appendChild(bubble);
+  container.scrollTop = container.scrollHeight;
+}
+
+function showVoiceStatus(message, visible = true) {
+  $("voiceStatus").textContent = message;
+  $("voiceStatus").classList.toggle("hidden", !visible);
+}
+
+function clearRecordedAudio() {
+  recordedAudioBlob = null;
+  $("audioPreview").pause();
+  $("audioPreview").removeAttribute("src");
+  $("audioPreview").load();
+  $("audioPreview").classList.add("hidden");
+  if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+  previewObjectUrl = null;
+  $("sendAudio").classList.add("hidden");
+  $("cancelAudio").classList.add("hidden");
+  $("recordAudio").classList.remove("hidden");
+  $("recordAudio").disabled = false;
+  $("recordAudio").textContent = "🎙️ Gravar áudio";
+}
+
+function startAudioRecording() {
+  if (!localStream || !socket || socket.readyState !== WebSocket.OPEN) {
+    showVoiceStatus("Entre na sala e aguarde a conexão para gravar.");
+    return;
+  }
+  if (muted) {
+    showVoiceStatus("Ative o microfone da chamada antes de gravar um áudio.");
+    return;
+  }
+  if (!window.MediaRecorder) {
+    showVoiceStatus("Este navegador não oferece gravação de áudio. Atualize o navegador e tente novamente.");
+    return;
+  }
+
+  const audioTracks = localStream.getAudioTracks();
+  if (!audioTracks.length) {
+    showVoiceStatus("Não encontrei o microfone. Saia e entre na sala novamente.");
+    return;
+  }
+
+  const audioStream = new MediaStream(audioTracks);
+  let options = {};
+  const preferredTypes = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+  if (MediaRecorder.isTypeSupported) {
+    const supported = preferredTypes.find(type => MediaRecorder.isTypeSupported(type));
+    if (supported) options.mimeType = supported;
+  }
+
+  try {
+    recordingChunks = [];
+    mediaRecorder = new MediaRecorder(audioStream, options);
+    mediaRecorder.ondataavailable = event => {
+      if (event.data && event.data.size) recordingChunks.push(event.data);
+    };
+    mediaRecorder.onerror = () => {
+      clearTimeout(recordingTimer);
+      mediaRecorder = null;
+      $("recordAudio").textContent = "🎙️ Gravar áudio";
+      $("recordAudio").disabled = false;
+      showVoiceStatus("A gravação falhou. Tente novamente.");
+    };
+    mediaRecorder.onstop = () => {
+      clearTimeout(recordingTimer);
+      const type = mediaRecorder && mediaRecorder.mimeType ? mediaRecorder.mimeType : (recordingChunks[0]?.type || "audio/mp4");
+      recordedAudioBlob = new Blob(recordingChunks, { type });
+      mediaRecorder = null;
+      $("recordAudio").disabled = false;
+      $("recordAudio").textContent = "🎙️ Gravar novamente";
+      if (!recordedAudioBlob.size) {
+        clearRecordedAudio();
+        showVoiceStatus("Não consegui gravar esse áudio. Tente novamente.");
+        return;
+      }
+      if (recordedAudioBlob.size > MAX_AUDIO_BYTES) {
+        clearRecordedAudio();
+        showVoiceStatus("Esse áudio ficou muito grande. Grave um trecho mais curto, por favor.");
+        return;
+      }
+      previewObjectUrl = URL.createObjectURL(recordedAudioBlob);
+      $("audioPreview").src = previewObjectUrl;
+      $("audioPreview").classList.remove("hidden");
+      $("sendAudio").classList.remove("hidden");
+      $("cancelAudio").classList.remove("hidden");
+      showVoiceStatus("Ouça seu áudio. Se estiver tudo certo, toque em Enviar áudio.");
+    };
+    mediaRecorder.start(500);
+    $("recordAudio").textContent = "⏹️ Parar gravação";
+    showVoiceStatus("Gravando… limite de 60 segundos.");
+    recordingTimer = setTimeout(() => {
+      if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+    }, MAX_RECORDING_MS);
+  } catch (error) {
+    mediaRecorder = null;
+    showVoiceStatus("Não foi possível iniciar a gravação neste navegador.");
+  }
+}
+
+function stopAudioRecording() {
+  if (mediaRecorder && mediaRecorder.state === "recording") {
+    clearTimeout(recordingTimer);
+    mediaRecorder.stop();
+  }
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Não consegui preparar o áudio."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function sendRecordedAudio() {
+  if (!recordedAudioBlob || !socket || socket.readyState !== WebSocket.OPEN) {
+    showVoiceStatus("A conexão caiu. Aguarde reconectar antes de enviar.");
+    return;
+  }
+  if (recordedAudioBlob.size > MAX_AUDIO_BYTES) {
+    showVoiceStatus("O áudio ficou grande demais. Grave um trecho menor.");
+    return;
+  }
+
+  $("sendAudio").disabled = true;
+  showVoiceStatus("Enviando áudio…");
+  try {
+    const audioData = await blobToDataUrl(recordedAudioBlob);
+    if (audioData.length > 2.9 * 1024 * 1024) throw new Error("O áudio ficou grande demais. Grave um trecho menor.");
+    const sender = $("name").value.trim().slice(0, 30) || "Você";
+    if (!sendSignal({ type: "chat-audio", sender, audioData })) {
+      throw new Error("A conexão caiu. Tente enviar novamente.");
+    }
+    appendChatAudio(sender, "", Date.now(), true, previewObjectUrl);
+    previewObjectUrl = null;
+    clearRecordedAudio();
+    showVoiceStatus("Áudio enviado! 💗");
+  } catch (error) {
+    showVoiceStatus(error.message || "Não foi possível enviar o áudio.");
+  } finally {
+    $("sendAudio").disabled = false;
+  }
+}
+
 function stopLocalMedia() {
   if (localStream) {
     localStream.getTracks().forEach(track => track.stop());
@@ -390,6 +584,10 @@ function stopLocalMedia() {
 }
 
 async function leaveRoom() {
+  if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+  clearTimeout(recordingTimer);
+  clearRecordedAudio();
+  showVoiceStatus("", false);
   manualLeave = true;
   currentRoom = "";
   clearTimeout(reconnectTimer);
@@ -441,6 +639,20 @@ $("camera").addEventListener("click", () => {
 
 $("leave").addEventListener("click", leaveRoom);
 
+$("recordAudio").addEventListener("click", () => {
+  if (mediaRecorder && mediaRecorder.state === "recording") stopAudioRecording();
+  else {
+    clearRecordedAudio();
+    startAudioRecording();
+  }
+});
+$("sendAudio").addEventListener("click", sendRecordedAudio);
+$("cancelAudio").addEventListener("click", () => {
+  if (mediaRecorder && mediaRecorder.state === "recording") stopAudioRecording();
+  clearRecordedAudio();
+  showVoiceStatus("Gravação cancelada.", true);
+});
+
 $("chatForm").addEventListener("submit", event => {
   event.preventDefault();
   const input = $("chatInput");
@@ -455,6 +667,8 @@ $("chatForm").addEventListener("submit", event => {
 });
 
 window.addEventListener("pagehide", () => {
+  if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+  clearTimeout(recordingTimer);
   manualLeave = true;
   clearTimeout(reconnectTimer);
   if (socket) socket.close();
