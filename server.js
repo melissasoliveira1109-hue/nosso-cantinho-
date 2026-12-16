@@ -100,6 +100,23 @@ wss.on("connection", (ws) => {
       return;
     }
 
+    if (message.type === "chat") {
+      const members = ws.roomName ? rooms.get(ws.roomName) : null;
+      const text = String(message.text || "").trim().slice(0, 1000);
+      if (!members || !text) return;
+      const payload = {
+        type: "chat",
+        from: ws.id,
+        sender: String(message.sender || "Seu amor").trim().slice(0, 30) || "Seu amor",
+        text,
+        sentAt: Date.now()
+      };
+      for (const peer of members.values()) {
+        if (peer !== ws) send(peer, payload);
+      }
+      return;
+    }
+
     const allowedSignalTypes = new Set(["offer", "answer", "ice"]);
     if (allowedSignalTypes.has(message.type)) {
       const members = ws.roomName ? rooms.get(ws.roomName) : null;
