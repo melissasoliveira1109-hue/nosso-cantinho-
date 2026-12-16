@@ -30,6 +30,18 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .video-card video{width:100%;height:100%;object-fit:cover;display:block}
 .video-label{position:absolute;left:10px;bottom:10px;background:#100d17c9;padding:6px 10px;border-radius:9px;font-size:12px;z-index:2}
 .placeholder{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.chat{margin-top:18px;border:1px solid var(--line);border-radius:18px;background:#171321;padding:14px}
+.chat h2{font-size:18px;margin:0 0 12px}
+.chat-messages{height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:4px 2px 12px}
+.chat-empty{color:var(--muted);font-size:13px;text-align:center;margin:auto}
+.chat-message{max-width:85%;padding:9px 12px;border-radius:14px;background:#382b46;align-self:flex-start;overflow-wrap:anywhere}
+.chat-message.mine{background:#713454;align-self:flex-end}
+.chat-sender{font-size:11px;color:#ffd0e2;font-weight:700;margin-bottom:3px}
+.chat-time{font-size:10px;color:#d7c5d4;text-align:right;margin-top:4px}
+.chat-form{display:flex;gap:8px}
+.chat-form input{min-width:0;flex:1}
+.chat-form button{background:linear-gradient(135deg,#ff83b6,#d94e91);color:#241322;padding:12px 15px}
+.chat-hint{font-size:11px;color:var(--muted);margin:9px 2px 0}
 @media(max-width:480px){main{padding:18px}.video-grid{grid-template-columns:1fr}.video-card{min-height:220px}}
 </style>
 </head>
@@ -62,6 +74,17 @@ button:disabled{opacity:.55;cursor:not-allowed}
       <button class="secondary" id="camera">Desligar câmera</button>
       <button class="danger" id="leave">Sair da sala</button>
     </div>
+    <section class="chat" aria-label="Chat da sala">
+      <h2>💬 Nosso chat</h2>
+      <div class="chat-messages" id="chatMessages" aria-live="polite">
+        <div class="chat-empty" id="chatEmpty">As mensagens aparecem aqui enquanto vocês estiverem na sala.</div>
+      </div>
+      <form class="chat-form" id="chatForm">
+        <input id="chatInput" maxlength="1000" placeholder="Escreva uma mensagem..." autocomplete="off" aria-label="Mensagem">
+        <button type="submit" id="chatSend">Enviar</button>
+      </form>
+      <p class="chat-hint">As mensagens não ficam salvas depois que vocês saem da sala.</p>
+    </section>
   </section>
   <p class="note"><span class="heart">♥</span> Entre com o mesmo código para se encontrarem. Se a conexão cair, o site tentará restabelecer a sinalização.</p>
   <p class="note">Privacidade: compartilhe o código da sala apenas com quem você deseja chamar. O navegador pedirá permissão para câmera e microfone.</p>
@@ -249,6 +272,11 @@ async function handleSignalMessage(message) {
     return;
   }
 
+  if (message.type === "chat") {
+    appendChatMessage(message.sender || "Seu amor", message.text || "", message.sentAt, false);
+    return;
+  }
+
   if (message.type === "error") {
     manualLeave = true;
     if (socket) socket.close();
@@ -331,6 +359,26 @@ async function startRoom() {
   }
 }
 
+function appendChatMessage(sender, text, sentAt = Date.now(), mine = false) {
+  const container = $("chatMessages");
+  const empty = $("chatEmpty");
+  if (empty) empty.remove();
+
+  const bubble = document.createElement("div");
+  bubble.className = "chat-message" + (mine ? " mine" : "");
+  const senderEl = document.createElement("div");
+  senderEl.className = "chat-sender";
+  senderEl.textContent = mine ? "Você" : sender;
+  const body = document.createElement("div");
+  body.textContent = text;
+  const time = document.createElement("div");
+  time.className = "chat-time";
+  time.textContent = new Date(sentAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  bubble.append(senderEl, body, time);
+  container.appendChild(bubble);
+  container.scrollTop = container.scrollHeight;
+}
+
 function stopLocalMedia() {
   if (localStream) {
     localStream.getTracks().forEach(track => track.stop());
@@ -392,6 +440,19 @@ $("camera").addEventListener("click", () => {
 });
 
 $("leave").addEventListener("click", leaveRoom);
+
+$("chatForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = $("chatInput");
+  const text = input.value.trim();
+  if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
+  const sender = $("name").value.trim().slice(0, 30) || "Você";
+  if (sendSignal({ type: "chat", text, sender })) {
+    appendChatMessage(sender, text, Date.now(), true);
+    input.value = "";
+    input.focus();
+  }
+});
 
 window.addEventListener("pagehide", () => {
   manualLeave = true;
