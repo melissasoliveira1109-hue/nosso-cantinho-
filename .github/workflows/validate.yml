@@ -1,0 +1,39 @@
+name: Validate Nosso Cantinho
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [migracao-webrtc]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências
+        run: npm install
+      - name: Verificar sintaxe do servidor
+        run: node --check server.js
+      - name: Extrair e verificar JavaScript do navegador
+        run: |
+          node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; const html = readFileSync("public/index.html", "utf8"); const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]; if (scripts.length !== 1) throw new Error("Esperava exatamente um script no HTML"); writeFileSync("/tmp/client.js", scripts[0][1]);'
+          node --check /tmp/client.js
+      - name: Testar inicialização e rota de saúde
+        run: |
+          PORT=3000 npm start > /tmp/nosso-cantinho.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:3000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/nosso-cantinho.log
+          exit 1

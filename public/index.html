@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="pt-BR">
-3 <head>
-4 <meta charset="utf-8">
-5 <meta name="viewport" content="width=device-width, initial-scale=1">
-6 <meta name="theme-color" content="#21172f">
-7 <title>Nosso Cantinho 💗</title>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#21172f">
+<title>Nosso Cantinho 💗</title>
 <style>
 :root{color-scheme:dark;--bg:#171321;--panel:#241d32;--pink:#ff78ad;--muted:#bdb2c9;--line:#40344f}
 *{box-sizing:border-box}
@@ -28,8 +28,29 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:18px}
 .video-card{position:relative;min-height:180px;aspect-ratio:16/10;background:#100d17;border:1px solid var(--line);border-radius:18px;overflow:hidden}
 .video-card video{width:100%;height:100%;object-fit:cover;display:block}
-.video-label{position:absolute;left:10px;bottom:10px;background:#100d17c9;padding:6px 10px;border-radius:9px;font-size:12px}
+.video-label{position:absolute;left:10px;bottom:10px;background:#100d17c9;padding:6px 10px;border-radius:9px;font-size:12px;z-index:2}
 .placeholder{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.chat{margin-top:18px;border:1px solid var(--line);border-radius:18px;background:#171321;padding:14px}
+.chat h2{font-size:18px;margin:0 0 12px}
+.chat-messages{height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:4px 2px 12px}
+.chat-empty{color:var(--muted);font-size:13px;text-align:center;margin:auto}
+.chat-message{max-width:85%;padding:9px 12px;border-radius:14px;background:#382b46;align-self:flex-start;overflow-wrap:anywhere}
+.chat-message.mine{background:#713454;align-self:flex-end}
+.chat-sender{font-size:11px;color:#ffd0e2;font-weight:700;margin-bottom:3px}
+.chat-time{font-size:10px;color:#d7c5d4;text-align:right;margin-top:4px}
+.chat-form{display:flex;gap:8px}
+.chat-form input{min-width:0;flex:1}
+.chat-form button{background:linear-gradient(135deg,#ff83b6,#d94e91);color:#241322;padding:12px 15px}
+.chat-hint{font-size:11px;color:var(--muted);margin:9px 2px 0}
+.voice-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.voice-controls button{flex:1;min-width:120px}
+.voice-record{background:#382b46;color:#fff}
+.voice-send{background:linear-gradient(135deg,#ff83b6,#d94e91);color:#241322}
+.voice-cancel{background:#54283e;color:#ffdce9}
+.voice-status{font-size:12px;color:#ffacd0;margin:8px 2px 0}
+.voice-preview{width:100%;margin-top:9px}
+.chat-audio{display:block;width:min(260px,100%);height:42px;margin-top:5px}
+
 @media(max-width:480px){main{padding:18px}.video-grid{grid-template-columns:1fr}.video-card{min-height:220px}}
 </style>
 </head>
@@ -53,7 +74,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <div class="roomtitle">Sala de vocês</div>
     <div class="roomcode" id="roomLabel"></div>
     <div class="status"><span class="dot" id="dot"></span><span id="status">Preparando conexão…</span></div>
-    <div class="video-grid" id="videoGrid">
+    <div class="video-grid">
       <div class="video-card" id="localCard"><div class="placeholder" id="localPlaceholder">Sua câmera aparecerá aqui</div><span class="video-label">Você</span></div>
       <div class="video-card" id="remoteCard"><div class="placeholder" id="remotePlaceholder">Aguardando seu amor entrar…</div><span class="video-label">Seu amor</span></div>
     </div>
@@ -62,167 +83,597 @@ button:disabled{opacity:.55;cursor:not-allowed}
       <button class="secondary" id="camera">Desligar câmera</button>
       <button class="danger" id="leave">Sair da sala</button>
     </div>
+    <section class="chat" aria-label="Chat da sala">
+      <h2>💬 Nosso chat</h2>
+      <div class="chat-messages" id="chatMessages" aria-live="polite">
+        <div class="chat-empty" id="chatEmpty">As mensagens aparecem aqui enquanto vocês estiverem na sala.</div>
+      </div>
+      <form class="chat-form" id="chatForm">
+        <input id="chatInput" maxlength="1000" placeholder="Escreva uma mensagem..." autocomplete="off" aria-label="Mensagem">
+        <button type="submit" id="chatSend">Enviar</button>
+      </form>
+      <div class="voice-controls">
+        <button type="button" class="voice-record" id="recordAudio">🎙️ Gravar áudio</button>
+        <button type="button" class="voice-send hidden" id="sendAudio">Enviar áudio</button>
+        <button type="button" class="voice-cancel hidden" id="cancelAudio">Cancelar</button>
+      </div>
+      <p class="voice-status hidden" id="voiceStatus" role="status" aria-live="polite"></p>
+      <audio class="voice-preview hidden" id="audioPreview" controls></audio>
+      <p class="chat-hint">As mensagens e os áudios não ficam salvos depois que vocês saem da sala.</p>
+    </section>
   </section>
-  <p class="note"><span class="heart">♥</span> Se sua internet cair, o site tentará reconectar. Se precisar abrir novamente, entre com o mesmo código. Quem continuar conectado não precisa aceitar uma nova chamada.</p>
-  <p class="note">Privacidade: use um código difícil de adivinhar e compartilhe apenas com seu namorado. O navegador pedirá permissão para câmera e microfone.</p>
+  <p class="note"><span class="heart">♥</span> Entre com o mesmo código para se encontrarem. Se a conexão cair, o site tentará restabelecer a sinalização.</p>
+  <p class="note">Privacidade: compartilhe o código da sala apenas com quem você deseja chamar. O navegador pedirá permissão para câmera e microfone.</p>
+  <p class="note">As chamadas usam conexão direta entre os aparelhos quando a rede permite. Algumas redes podem exigir um serviço de retransmissão para completar a conexão.</p>
 </main>
-<script type="module">
-import { Room, RoomEvent, Track } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.esm.mjs";
-
+<script>
 const $ = id => document.getElementById(id);
-let room = null, muted = false, cameraOff = false, reconnectTimer = null;
-let currentRoom = "", currentName = "", manualLeave = false, connecting = false;
+const ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" }
+];
 
-function showStatus(message, live=false) {
-  $("status").textContent = message;
-  $("dot").classList.toggle("live", live);
+let socket = null;
+let localStream = null;
+let peerConnection = null;
+let remotePeerId = null;
+let pendingCandidates = [];
+let currentRoom = "";
+let manualLeave = false;
+let muted = false;
+let cameraOff = false;
+let reconnectTimer = null;
+let openingSignal = false;
+let mediaRecorder = null;
+let recordedAudioBlob = null;
+let recordingChunks = [];
+let recordingTimer = null;
+let previewObjectUrl = null;
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+const MAX_RECORDING_MS = 60 * 1000;
+
+function setStatus(message, live = false) {
+  const status = $("status");
+  const dot = $("dot");
+  if (status) status.textContent = message;
+  if (dot) dot.classList.toggle("live", live);
   const entryStatus = $("entryStatus");
   if (entryStatus && !$("entry").classList.contains("hidden")) {
     entryStatus.textContent = message;
     entryStatus.classList.remove("hidden");
   }
 }
-function clearVideo(cardId, placeholderId, message) {
-  const card = $(cardId);
-  card.querySelectorAll("video,audio").forEach(el => el.remove());
-  $(placeholderId).textContent = message;
-  $(placeholderId).classList.remove("hidden");
+
+function sendSignal(message) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(message));
+    return true;
+  }
+  return false;
 }
-function attachVideo(track, cardId, placeholderId) {
-  const card = $(cardId);
-  const placeholder = $(placeholderId);
-  card.querySelectorAll("video").forEach(el => el.remove());
-  const element = track.attach();
-  element.autoplay = true;
-  element.playsInline = true;
-  element.muted = cardId === "localCard";
-  card.insertBefore(element, card.querySelector(".video-label"));
-  placeholder.classList.add("hidden");
+
+function clearRemoteVideo(message = "Aguardando seu amor entrar…") {
+  const video = $("remoteCard").querySelector("video");
+  if (video) video.remove();
+  $("remotePlaceholder").textContent = message;
+  $("remotePlaceholder").classList.remove("hidden");
 }
-function attachExistingRemoteTracks() {
-  if (!room) return;
-  for (const participant of room.remoteParticipants.values()) {
-    for (const publication of participant.trackPublications.values()) {
-      if (publication.track && publication.track.kind === Track.Kind.Video) {
-        attachVideo(publication.track, "remoteCard", "remotePlaceholder");
-      }
+
+function showLocalVideo() {
+  const existing = $("localCard").querySelector("video");
+  if (existing) existing.remove();
+  const video = document.createElement("video");
+  video.autoplay = true;
+  video.playsInline = true;
+  video.muted = true;
+  video.srcObject = localStream;
+  $("localCard").insertBefore(video, $("localCard").querySelector(".video-label"));
+  $("localPlaceholder").classList.add("hidden");
+}
+
+function closePeerConnection() {
+  if (peerConnection) {
+    peerConnection.ontrack = null;
+    peerConnection.onicecandidate = null;
+    peerConnection.onconnectionstatechange = null;
+    peerConnection.close();
+    peerConnection = null;
+  }
+  pendingCandidates = [];
+  clearRemoteVideo();
+}
+
+function createPeerConnection(peerId, preservePendingCandidates = false) {
+  if (peerConnection) peerConnection.close();
+  remotePeerId = peerId;
+  if (!preservePendingCandidates) pendingCandidates = [];
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  peerConnection = pc;
+
+  if (localStream) {
+    localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+  }
+
+  pc.ontrack = event => {
+    const stream = event.streams && event.streams[0];
+    if (!stream) return;
+    let video = $("remoteCard").querySelector("video");
+    if (!video) {
+      video = document.createElement("video");
+      video.autoplay = true;
+      video.playsInline = true;
+      $("remoteCard").insertBefore(video, $("remoteCard").querySelector(".video-label"));
+    }
+    video.srcObject = stream;
+    $("remotePlaceholder").classList.add("hidden");
+    video.play().catch(() => {});
+  };
+
+  pc.onicecandidate = event => {
+    if (event.candidate && remotePeerId) {
+      sendSignal({ type: "ice", target: remotePeerId, candidate: event.candidate });
+    }
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (pc !== peerConnection) return;
+    if (pc.connectionState === "connected") setStatus("Vocês estão conectados! 💗", true);
+    else if (pc.connectionState === "connecting") setStatus("Conectando os dois celulares…");
+    else if (pc.connectionState === "disconnected") setStatus("A conexão oscilou. Tentando recuperar…");
+    else if (pc.connectionState === "failed") setStatus("A rede não conseguiu completar a chamada. Tentem novamente em alguns instantes.");
+  };
+
+  return pc;
+}
+
+async function flushPendingCandidates(pc) {
+  const candidates = pendingCandidates;
+  pendingCandidates = [];
+  for (const candidate of candidates) {
+    try { await pc.addIceCandidate(candidate); } catch (error) { console.warn("ICE candidate:", error); }
+  }
+}
+
+async function makeOffer(peerId) {
+  const pc = createPeerConnection(peerId);
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  sendSignal({ type: "offer", target: peerId, description: pc.localDescription });
+}
+
+async function handleSignalMessage(message) {
+  if (message.type === "joined") {
+    const peerIds = Array.isArray(message.peerIds) ? message.peerIds : [];
+    if (peerIds.length) {
+      setStatus("Seu amor já está na sala. Chamando…");
+      await makeOffer(peerIds[0]);
+    } else {
+      setStatus("Sala criada. Aguardando seu amor entrar…", true);
+    }
+    return;
+  }
+
+  if (message.type === "peer-joined") {
+    remotePeerId = message.peerId;
+    setStatus("Seu amor entrou na sala. Preparando a chamada…", true);
+    return;
+  }
+
+  if (message.type === "offer") {
+    remotePeerId = message.from;
+    const pc = createPeerConnection(message.from, true);
+    await pc.setRemoteDescription(message.description);
+    await flushPendingCandidates(pc);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    sendSignal({ type: "answer", target: message.from, description: pc.localDescription });
+    return;
+  }
+
+  if (message.type === "answer") {
+    if (!peerConnection) return;
+    await peerConnection.setRemoteDescription(message.description);
+    await flushPendingCandidates(peerConnection);
+    return;
+  }
+
+  if (message.type === "ice") {
+    if (!message.candidate) return;
+    if (!peerConnection || !peerConnection.remoteDescription) {
+      pendingCandidates.push(message.candidate);
+    } else {
+      try { await peerConnection.addIceCandidate(message.candidate); }
+      catch (error) { console.warn("ICE candidate:", error); }
+    }
+    return;
+  }
+
+  if (message.type === "peer-left") {
+    remotePeerId = null;
+    closePeerConnection();
+    setStatus("Seu amor saiu da sala. Ela continua aberta para voltar.", true);
+    return;
+  }
+
+  if (message.type === "chat") {
+    appendChatMessage(message.sender || "Seu amor", message.text || "", message.sentAt, false);
+    return;
+  }
+
+  if (message.type === "chat-audio") {
+    appendChatAudio(message.sender || "Seu amor", message.audioData, message.sentAt, false);
+    return;
+  }
+
+  if (message.type === "error") {
+    manualLeave = true;
+    if (socket) socket.close();
+    stopLocalMedia();
+    $("roomPanel").classList.add("hidden");
+    $("entry").classList.remove("hidden");
+    $("join").disabled = false;
+    setStatus(message.message || "Não foi possível entrar na sala.");
+    if (message.message && message.message.includes("duas pessoas")) {
+      manualLeave = true;
+      stopLocalMedia();
+      $("roomPanel").classList.add("hidden");
+      $("entry").classList.remove("hidden");
     }
   }
 }
-async function getToken(roomName, participantName) {
-  const response = await fetch(`/token?room=${encodeURIComponent(roomName)}&name=${encodeURIComponent(participantName)}`);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.error || data.message || `Não foi possível preparar a sala (erro HTTP ${response.status}).`);
-  }
-  if (!data.token || !data.url) {
-    throw new Error("O servidor não retornou os dados necessários para entrar na sala.");
-  }
-  return data;
+
+function openSignal() {
+  if (openingSignal || manualLeave || !currentRoom) return;
+  openingSignal = true;
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(scheme + "//" + location.host + "/signal");
+  socket = ws;
+
+  ws.onopen = () => {
+    openingSignal = false;
+    if (manualLeave || !currentRoom) { ws.close(); return; }
+    ws.send(JSON.stringify({ type: "join", room: currentRoom }));
+  };
+
+  ws.onmessage = async event => {
+    try {
+      await handleSignalMessage(JSON.parse(event.data));
+    } catch (error) {
+      console.error(error);
+      setStatus("Ocorreu um erro ao preparar a chamada. Tente entrar novamente.");
+    }
+  };
+
+  ws.onerror = () => {
+    setStatus("Problema na conexão com a sala. Tentando novamente…");
+  };
+
+  ws.onclose = () => {
+    openingSignal = false;
+    if (socket === ws) socket = null;
+    if (!manualLeave && currentRoom) {
+      setStatus("Sinalização interrompida. Tentando reconectar…");
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(openSignal, 3000);
+    }
+  };
 }
-async function connect() {
-  if (!currentRoom || connecting || manualLeave) return;
-  connecting = true;
-  showStatus("Conectando à sala…");
+
+async function startRoom() {
+  if (!currentRoom) return;
+  manualLeave = false;
+  $("join").disabled = true;
+  setStatus("Pedindo acesso à câmera e ao microfone…");
+
   try {
-    const { token, url } = await getToken(currentRoom, currentName);
-    const newRoom = new Room({ adaptiveStream: true, dynacast: true });
-    room = newRoom;
-
-    newRoom.on(RoomEvent.Connected, () => showStatus("Conectado à sala! 💗", true));
-    newRoom.on(RoomEvent.Disconnected, () => {
-      if (manualLeave || !currentRoom) return;
-      showStatus("Conexão interrompida. Tentando voltar…");
-      clearVideo("localCard", "localPlaceholder", "Reconectando sua câmera…");
-      scheduleReconnect();
-    });
-    newRoom.on(RoomEvent.Reconnecting, () => showStatus("Sua conexão caiu. Voltando para a sala…"));
-    newRoom.on(RoomEvent.Reconnected, () => {
-      showStatus("Você voltou para a sala. 💗", true);
-      attachExistingRemoteTracks();
-    });
-    newRoom.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
-      if (track.kind === Track.Kind.Video) attachVideo(track, "remoteCard", "remotePlaceholder");
-      if (track.kind === Track.Kind.Audio) track.attach();
-    });
-    newRoom.on(RoomEvent.TrackUnsubscribed, (track) => {
-      track.detach().forEach(el => el.remove());
-      if (track.kind === Track.Kind.Video) clearVideo("remoteCard", "remotePlaceholder", "A câmera do seu amor está desligada.");
-    });
-    newRoom.on(RoomEvent.ParticipantConnected, participant => {
-      showStatus(`${participant.identity} entrou na sala. 💗`, true);
-    });
-    newRoom.on(RoomEvent.ParticipantDisconnected, () => {
-      showStatus("Seu amor desconectou. A sala continua disponível para voltar.", true);
-      clearVideo("remoteCard", "remotePlaceholder", "Aguardando seu amor voltar…");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error("Este navegador não liberou câmera e microfone. Abra o site em uma conexão segura (HTTPS).");
+    }
+    localStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user" },
+      audio: true
     });
 
-    await newRoom.connect(url, token, { autoSubscribe: true });
-    await newRoom.localParticipant.setCameraEnabled(true);
-    await newRoom.localParticipant.setMicrophoneEnabled(true);
-
-    const cameraPublication = [...newRoom.localParticipant.videoTrackPublications.values()][0];
-    if (cameraPublication?.track) attachVideo(cameraPublication.track, "localCard", "localPlaceholder");
-    attachExistingRemoteTracks();
-
+    showLocalVideo();
     $("entry").classList.add("hidden");
     $("roomPanel").classList.remove("hidden");
     $("roomLabel").textContent = currentRoom;
-    showStatus("Câmera e microfone conectados. Aguardando seu amor…", true);
-  } catch (e) {
-    showStatus(e.message || "Não foi possível conectar.");
-    scheduleReconnect();
-  } finally {
-    connecting = false;
+    setStatus("Abrindo a sala…");
+    openSignal();
+  } catch (error) {
+    setStatus(error.message || "Não foi possível acessar a câmera e o microfone.");
+    $("join").disabled = false;
+    stopLocalMedia();
   }
 }
-function scheduleReconnect() {
-  if (manualLeave || !currentRoom) return;
-  clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(() => {
-    if (currentRoom && !manualLeave) {
-      if (room) { room.removeAllListeners(); room = null; }
-      connect();
+
+function appendChatMessage(sender, text, sentAt = Date.now(), mine = false) {
+  const container = $("chatMessages");
+  const empty = $("chatEmpty");
+  if (empty) empty.remove();
+
+  const bubble = document.createElement("div");
+  bubble.className = "chat-message" + (mine ? " mine" : "");
+  const senderEl = document.createElement("div");
+  senderEl.className = "chat-sender";
+  senderEl.textContent = mine ? "Você" : sender;
+  const body = document.createElement("div");
+  body.textContent = text;
+  const time = document.createElement("div");
+  time.className = "chat-time";
+  time.textContent = new Date(sentAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  bubble.append(senderEl, body, time);
+  container.appendChild(bubble);
+  container.scrollTop = container.scrollHeight;
+}
+
+function appendChatAudio(sender, audioData, sentAt = Date.now(), mine = false, localUrl = null) {
+  const container = $("chatMessages");
+  const empty = $("chatEmpty");
+  if (empty) empty.remove();
+
+  const bubble = document.createElement("div");
+  bubble.className = "chat-message" + (mine ? " mine" : "");
+  const senderEl = document.createElement("div");
+  senderEl.className = "chat-sender";
+  senderEl.textContent = mine ? "Você" : sender;
+  const player = document.createElement("audio");
+  player.className = "chat-audio";
+  player.controls = true;
+  player.preload = "none";
+  player.src = localUrl || audioData;
+  const time = document.createElement("div");
+  time.className = "chat-time";
+  time.textContent = new Date(sentAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  bubble.append(senderEl, player, time);
+  container.appendChild(bubble);
+  container.scrollTop = container.scrollHeight;
+}
+
+function showVoiceStatus(message, visible = true) {
+  $("voiceStatus").textContent = message;
+  $("voiceStatus").classList.toggle("hidden", !visible);
+}
+
+function clearRecordedAudio() {
+  recordedAudioBlob = null;
+  $("audioPreview").pause();
+  $("audioPreview").removeAttribute("src");
+  $("audioPreview").load();
+  $("audioPreview").classList.add("hidden");
+  if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+  previewObjectUrl = null;
+  $("sendAudio").classList.add("hidden");
+  $("cancelAudio").classList.add("hidden");
+  $("recordAudio").classList.remove("hidden");
+  $("recordAudio").disabled = false;
+  $("recordAudio").textContent = "🎙️ Gravar áudio";
+}
+
+function startAudioRecording() {
+  if (!localStream || !socket || socket.readyState !== WebSocket.OPEN) {
+    showVoiceStatus("Entre na sala e aguarde a conexão para gravar.");
+    return;
+  }
+  if (muted) {
+    showVoiceStatus("Ative o microfone da chamada antes de gravar um áudio.");
+    return;
+  }
+  if (!window.MediaRecorder) {
+    showVoiceStatus("Este navegador não oferece gravação de áudio. Atualize o navegador e tente novamente.");
+    return;
+  }
+
+  const audioTracks = localStream.getAudioTracks();
+  if (!audioTracks.length) {
+    showVoiceStatus("Não encontrei o microfone. Saia e entre na sala novamente.");
+    return;
+  }
+
+  const audioStream = new MediaStream(audioTracks);
+  let options = {};
+  const preferredTypes = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+  if (MediaRecorder.isTypeSupported) {
+    const supported = preferredTypes.find(type => MediaRecorder.isTypeSupported(type));
+    if (supported) options.mimeType = supported;
+  }
+
+  try {
+    recordingChunks = [];
+    mediaRecorder = new MediaRecorder(audioStream, options);
+    mediaRecorder.ondataavailable = event => {
+      if (event.data && event.data.size) recordingChunks.push(event.data);
+    };
+    mediaRecorder.onerror = () => {
+      clearTimeout(recordingTimer);
+      mediaRecorder = null;
+      $("recordAudio").textContent = "🎙️ Gravar áudio";
+      $("recordAudio").disabled = false;
+      showVoiceStatus("A gravação falhou. Tente novamente.");
+    };
+    mediaRecorder.onstop = () => {
+      clearTimeout(recordingTimer);
+      const type = mediaRecorder && mediaRecorder.mimeType ? mediaRecorder.mimeType : (recordingChunks[0]?.type || "audio/mp4");
+      recordedAudioBlob = new Blob(recordingChunks, { type });
+      mediaRecorder = null;
+      $("recordAudio").disabled = false;
+      $("recordAudio").textContent = "🎙️ Gravar novamente";
+      if (!recordedAudioBlob.size) {
+        clearRecordedAudio();
+        showVoiceStatus("Não consegui gravar esse áudio. Tente novamente.");
+        return;
+      }
+      if (recordedAudioBlob.size > MAX_AUDIO_BYTES) {
+        clearRecordedAudio();
+        showVoiceStatus("Esse áudio ficou muito grande. Grave um trecho mais curto, por favor.");
+        return;
+      }
+      previewObjectUrl = URL.createObjectURL(recordedAudioBlob);
+      $("audioPreview").src = previewObjectUrl;
+      $("audioPreview").classList.remove("hidden");
+      $("sendAudio").classList.remove("hidden");
+      $("cancelAudio").classList.remove("hidden");
+      showVoiceStatus("Ouça seu áudio. Se estiver tudo certo, toque em Enviar áudio.");
+    };
+    mediaRecorder.start(500);
+    $("recordAudio").textContent = "⏹️ Parar gravação";
+    showVoiceStatus("Gravando… limite de 60 segundos.");
+    recordingTimer = setTimeout(() => {
+      if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+    }, MAX_RECORDING_MS);
+  } catch (error) {
+    mediaRecorder = null;
+    showVoiceStatus("Não foi possível iniciar a gravação neste navegador.");
+  }
+}
+
+function stopAudioRecording() {
+  if (mediaRecorder && mediaRecorder.state === "recording") {
+    clearTimeout(recordingTimer);
+    mediaRecorder.stop();
+  }
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Não consegui preparar o áudio."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function sendRecordedAudio() {
+  if (!recordedAudioBlob || !socket || socket.readyState !== WebSocket.OPEN) {
+    showVoiceStatus("A conexão caiu. Aguarde reconectar antes de enviar.");
+    return;
+  }
+  if (recordedAudioBlob.size > MAX_AUDIO_BYTES) {
+    showVoiceStatus("O áudio ficou grande demais. Grave um trecho menor.");
+    return;
+  }
+
+  $("sendAudio").disabled = true;
+  showVoiceStatus("Enviando áudio…");
+  try {
+    const audioData = await blobToDataUrl(recordedAudioBlob);
+    if (audioData.length > 2.9 * 1024 * 1024) throw new Error("O áudio ficou grande demais. Grave um trecho menor.");
+    const sender = $("name").value.trim().slice(0, 30) || "Você";
+    if (!sendSignal({ type: "chat-audio", sender, audioData })) {
+      throw new Error("A conexão caiu. Tente enviar novamente.");
     }
-  }, 4000);
-}
-$("join").addEventListener("click", async () => {
-  currentName = $("name").value.trim() || "Visitante";
-  currentRoom = $("room").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,"-");
-  if (!currentRoom) { showStatus("Digite um código para a sala."); return; }
-  manualLeave = false;
-  $("join").disabled = true;
-  await connect();
-  $("join").disabled = false;
-});
-$("mute").addEventListener("click", async () => {
-  if (!room) return;
-  muted = !muted;
-  await room.localParticipant.setMicrophoneEnabled(!muted);
-  $("mute").textContent = muted ? "Ativar microfone" : "Silenciar microfone";
-});
-$("camera").addEventListener("click", async () => {
-  if (!room) return;
-  cameraOff = !cameraOff;
-  await room.localParticipant.setCameraEnabled(!cameraOff);
-  $("camera").textContent = cameraOff ? "Ativar câmera" : "Desligar câmera";
-  if (cameraOff) clearVideo("localCard", "localPlaceholder", "Sua câmera está desligada.");
-  else {
-    const publication = [...room.localParticipant.videoTrackPublications.values()][0];
-    if (publication?.track) attachVideo(publication.track, "localCard", "localPlaceholder");
+    appendChatAudio(sender, "", Date.now(), true, previewObjectUrl);
+    previewObjectUrl = null;
+    clearRecordedAudio();
+    showVoiceStatus("Áudio enviado! 💗");
+  } catch (error) {
+    showVoiceStatus(error.message || "Não foi possível enviar o áudio.");
+  } finally {
+    $("sendAudio").disabled = false;
   }
-});
-$("leave").addEventListener("click", async () => {
+}
+
+function stopLocalMedia() {
+  if (localStream) {
+    localStream.getTracks().forEach(track => track.stop());
+    localStream = null;
+  }
+  const video = $("localCard").querySelector("video");
+  if (video) video.remove();
+  $("localPlaceholder").classList.remove("hidden");
+}
+
+async function leaveRoom() {
+  if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+  clearTimeout(recordingTimer);
+  clearRecordedAudio();
+  showVoiceStatus("", false);
   manualLeave = true;
   currentRoom = "";
   clearTimeout(reconnectTimer);
-  if (room) await room.disconnect();
-  room = null;
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    sendSignal({ type: "leave" });
+    socket.close();
+  } else if (socket) {
+    socket.close();
+  }
+  socket = null;
+  openingSignal = false;
+  closePeerConnection();
+  stopLocalMedia();
   $("roomPanel").classList.add("hidden");
   $("entry").classList.remove("hidden");
-  clearVideo("localCard", "localPlaceholder", "Sua câmera aparecerá aqui");
-  clearVideo("remoteCard", "remotePlaceholder", "Aguardando seu amor entrar…");
-  showStatus("Você saiu da sala.");
+  $("join").disabled = false;
+  muted = false;
+  cameraOff = false;
+  $("mute").textContent = "Silenciar microfone";
+  $("camera").textContent = "Desligar câmera";
+  setStatus("Você saiu da sala.");
+}
+
+$("join").addEventListener("click", () => {
+  const room = $("room").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+  if (!room) {
+    setStatus("Digite um código para a sala.");
+    return;
+  }
+  currentRoom = room;
+  startRoom();
+});
+
+$("mute").addEventListener("click", () => {
+  if (!localStream) return;
+  muted = !muted;
+  localStream.getAudioTracks().forEach(track => { track.enabled = !muted; });
+  $("mute").textContent = muted ? "Ativar microfone" : "Silenciar microfone";
+});
+
+$("camera").addEventListener("click", () => {
+  if (!localStream) return;
+  cameraOff = !cameraOff;
+  localStream.getVideoTracks().forEach(track => { track.enabled = !cameraOff; });
+  $("camera").textContent = cameraOff ? "Ativar câmera" : "Desligar câmera";
+  $("localPlaceholder").textContent = cameraOff ? "Sua câmera está desligada." : "";
+  $("localPlaceholder").classList.toggle("hidden", !cameraOff);
+});
+
+$("leave").addEventListener("click", leaveRoom);
+
+$("recordAudio").addEventListener("click", () => {
+  if (mediaRecorder && mediaRecorder.state === "recording") stopAudioRecording();
+  else {
+    clearRecordedAudio();
+    startAudioRecording();
+  }
+});
+$("sendAudio").addEventListener("click", sendRecordedAudio);
+$("cancelAudio").addEventListener("click", () => {
+  if (mediaRecorder && mediaRecorder.state === "recording") stopAudioRecording();
+  clearRecordedAudio();
+  showVoiceStatus("Gravação cancelada.", true);
+});
+
+$("chatForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = $("chatInput");
+  const text = input.value.trim();
+  if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
+  const sender = $("name").value.trim().slice(0, 30) || "Você";
+  if (sendSignal({ type: "chat", text, sender })) {
+    appendChatMessage(sender, text, Date.now(), true);
+    input.value = "";
+    input.focus();
+  }
+});
+
+window.addEventListener("pagehide", () => {
+  if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+  clearTimeout(recordingTimer);
+  manualLeave = true;
+  clearTimeout(reconnectTimer);
+  if (socket) socket.close();
+  closePeerConnection();
+  stopLocalMedia();
 });
 </script>
 </body>
